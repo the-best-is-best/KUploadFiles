@@ -14,6 +14,7 @@ import io.github.kuploadfile.internal.UploadSource
  * - Web: not available, because pages cannot read paths; from JavaScript use `uploadFile(url, file)`.
  *
  * @param fileName the name the server sees; null takes it from the path (or the URI's display name).
+ * @param id identifies this upload in [KUploadEvents]; null generates one.
  */
 suspend fun uploadFileFromPath(
     url: String,
@@ -22,5 +23,6 @@ suspend fun uploadFileFromPath(
     configuration: KUploadFileConfiguration = KUploadFileConfiguration(),
     headers: Map<String, String> = emptyMap(),
     onProgress: ((KUploadProgress) -> Unit)? = null,
+    id: String? = null,
 ): Result<KUploadResponse> =
-    upload(url, UploadSource.FilePath(filePath, fileName), configuration, headers, onProgress)
+    upload(url, UploadSource.FilePath(filePath, fileName), configuration, headers, onProgress, id)

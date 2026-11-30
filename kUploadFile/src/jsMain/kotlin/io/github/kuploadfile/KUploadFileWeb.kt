@@ -41,10 +41,12 @@ private val scope = MainScope()
  * - `mimeType`: the file's type; by default the File's own type or a guess from the name.
  * - `fileName`: the name the server sees (`uploadFile` only; by default the File's name).
  * - `onProgress`: called while the body is sent.
+ * - `id`: identifies this call in [addUploadListenerForJs] events (generated when left out).
  */
 @JsExport
 @JsPlainObject
 external interface UploadOptions {
+    val id: String?
     val method: String?
     val raw: Boolean?
     val fieldName: String?
@@ -104,8 +106,63 @@ private fun send(url: String, source: UploadSource, options: UploadOptions?): Pr
             configuration,
             plainObjectToMap(options?.headers),
             options?.onProgress?.toKotlin(),
+            options?.id,
         ).toJs()
     }
+
+/**
+ * Listens to every upload in the app, also the ones shared Kotlin code started (see [KUploadEvents]).
+ * Returns a function that removes the listener, so it fits `useEffect` directly:
+ *
+ * ```ts
+ * useEffect(() => addUploadListener((event) => {
+ *   if (event instanceof UploadEvent.Progress) setPercent(event.progress.percent)
+ *   else if (event instanceof UploadEvent.Finished) setResult(event.result)
+ * }), [])
+ * ```
+ */
+@JsExport
+@JsName("addUploadListener")
+fun addUploadListenerForJs(listener: (UploadEvent) -> Unit): () -> Unit {
+    val registration = KUploadEvents.addListener { event -> listener(event.toJs()) }
+    return { registration.remove() }
+}
+
+/** An event of [addUploadListenerForJs]; check it with `instanceof`. */
+@JsExport
+sealed class UploadEvent {
+    abstract val id: String
+    abstract val fileName: String
+    abstract val url: String
+
+    class Started internal constructor(
+        override val id: String,
+        override val fileName: String,
+        override val url: String,
+    ) : UploadEvent()
+
+    class Progress internal constructor(
+        override val id: String,
+        override val fileName: String,
+        override val url: String,
+        val progress: UploadProgress,
+    ) : UploadEvent()
+
+    class Finished internal constructor(
+        override val id: String,
+        override val fileName: String,
+        override val url: String,
+        val result: UploadResult,
+    ) : UploadEvent()
+}
+
+private fun KUploadEvent.toJs(): UploadEvent = when (this) {
+    is KUploadEvent.Started -> UploadEvent.Started(id, fileName, url)
+    is KUploadEvent.Progress -> UploadEvent.Progress(id, fileName, url, progress.toJs())
+    is KUploadEvent.Succeeded ->
+        UploadEvent.Finished(id, fileName, url, UploadResult.Success(response.statusCode, response.body))
+    is KUploadEvent.Failed -> UploadEvent.Finished(id, fileName, url, error.toJs())
+}
 
 private fun UploadOptions?.toConfiguration(): KUploadFileConfiguration {
     val method = this?.method?.let { name ->
@@ -153,22 +210,18 @@ sealed class UploadResult {
 }
 
 private fun ((UploadProgress) -> Unit).toKotlin(): (KUploadProgress) -> Unit = { progress ->
-    this(
-        UploadProgress(
-            progress.bytesSent.toDouble(),
-            progress.totalBytes?.toDouble(),
-            progress.percent,
-        )
-    )
+    this(progress.toJs())
 }
+
+private fun KUploadProgress.toJs() = UploadProgress(bytesSent.toDouble(), totalBytes?.toDouble(), percent)
 
 private fun Result<KUploadResponse>.toJs(): UploadResult = fold(
     onSuccess = { response -> UploadResult.Success(response.statusCode, response.body) },
-    onFailure = { error ->
-        when (error) {
-            is KUploadFileHttpException -> UploadResult.HttpError(error.statusCode, error.body)
-            is KUploadFileNoInternetException -> UploadResult.NoInternet()
-            else -> UploadResult.Failed(error.message ?: error.toString())
-        }
-    },
+    onFailure = { error -> error.toJs() },
 )
+
+private fun Throwable.toJs(): UploadResult = when (this) {
+    is KUploadFileHttpException -> UploadResult.HttpError(statusCode, body)
+    is KUploadFileNoInternetException -> UploadResult.NoInternet()
+    else -> UploadResult.Failed(message ?: toString())
+}

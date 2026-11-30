@@ -34,6 +34,7 @@
 - [Configuration](#%EF%B8%8F-configuration)
 - [Progress](#-progress)
 - [Errors](#-errors)
+- [Listening to all uploads (shared code)](#-listening-to-all-uploads-shared-code)
 - [iOS: Swift / SwiftUI](#-ios-swift--swiftui)
 - [Web: React / TypeScript](#-web-react--typescript)
 - [Sample apps](#-sample-apps)
@@ -93,6 +94,7 @@ suspend fun uploadFile(
     configuration: KUploadFileConfiguration = KUploadFileConfiguration(),
     headers: Map<String, String> = emptyMap(),
     onProgress: ((KUploadProgress) -> Unit)? = null,
+    id: String? = null,                    // identifies the upload in KUploadEvents
 ): Result<KUploadResponse>
 
 /** Uploads a file from disk, streaming it, so large files are never loaded into memory. */
@@ -103,6 +105,7 @@ suspend fun uploadFileFromPath(
     configuration: KUploadFileConfiguration = KUploadFileConfiguration(),
     headers: Map<String, String> = emptyMap(),
     onProgress: ((KUploadProgress) -> Unit)? = null,
+    id: String? = null,
 ): Result<KUploadResponse>
 
 /** The server's 2xx answer. */
@@ -210,6 +213,56 @@ uploadFile(url, bytes, "photo.jpg").onFailure { error ->
 If the server answers before it has read the whole body (for example 413 Payload Too Large), that
 answer is still returned as `KUploadFileHttpException`.
 
+## 📡 Listening to all uploads (shared code)
+
+When shared Kotlin code (for example a ViewModel) starts the upload and a native screen (SwiftUI,
+React or Compose) shows it, listen to every upload in the app instead of passing `onProgress`
+around. Give the call an `id` so the screen knows which upload an event belongs to (one is
+generated when you leave it out). The call's own `onProgress` keeps working next to the listener.
+
+```kotlin
+// shared code
+viewModelScope.launch { uploadFile(url, bytes, "avatar.jpg", id = "avatar") }
+
+// any screen
+val registration = KUploadEvents.addListener { event ->
+    when (event) {
+        is KUploadEvent.Started -> showLoader(event.id)
+        is KUploadEvent.Progress -> showPercent(event.id, event.progress.percent)
+        is KUploadEvent.Succeeded -> showDone(event.id, event.response.body)
+        is KUploadEvent.Failed -> showError(event.id, event.error) // also when the upload is cancelled
+    }
+}
+registration.remove() // when the screen closes
+```
+
+Every event has `id`, `fileName` and `url`. `KUploadEvents.events` gives the same events as a
+`SharedFlow`. Events are only built while someone listens, and a listener that throws does not
+break the upload.
+
+**SwiftUI** (the listener is called on the main thread; `IosUploadOptions.id` sets the id):
+
+```swift
+let registration = KUploadFileIos.shared.addListener { event in
+    switch event {
+    case let p as IosUploadEvent.Progress: self.percent[p.id] = Int(p.progress.percent)
+    case let f as IosUploadEvent.Finished: self.result[f.id] = f.result   // an IosUploadResult
+    default: break
+    }
+}
+// later: registration.remove()
+```
+
+**React** (`addUploadListener` returns the function that removes it, so it fits `useEffect`; the
+`id` option sets the id):
+
+```tsx
+useEffect(() => addUploadListener((event) => {
+  if (event instanceof UploadEvent.Progress) setPercent(event.progress.percent)
+  else if (event instanceof UploadEvent.Finished) setResult(event.result)   // an UploadResult
+}), [])
+```
+
 ## 🍏 iOS: Swift / SwiftUI
 
 From Kotlin code (for example a Compose Multiplatform app) use `uploadFile` as above. From Swift,
@@ -221,7 +274,7 @@ import kUploadFileKit
 
 let options = IosUploadOptions()            // change only what you need
 options.headers = ["Authorization": "Bearer \(token)"]
-options.fieldName = "avatar"                // also: method ("POST"/"PUT"), raw, formFields, mimeType
+options.fieldName = "avatar"                // also: method ("POST"/"PUT"), raw, formFields, mimeType, id
 
 let result = try await KUploadFileIos.shared.uploadData(
     url: "https://your-server.com/api/avatar",
@@ -307,6 +360,7 @@ interface UploadOptions {                        // every field optional
   mimeType?: string                              // default: the File's type, or a guess from the name
   fileName?: string                              // uploadFile only; default: the File's name
   onProgress?: (p: UploadProgress) => void
+  id?: string                                    // identifies the upload in addUploadListener events
 }
 
 class UploadProgress { bytesSent: number; totalBytes: number | null; percent: number | null }

@@ -12,7 +12,9 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** A browser `Blob` or `File` (from `<input type="file">`), sent without reading it into memory. */
-internal class BrowserFile(val blob: Blob, val fileName: String) : UploadSource()
+internal class BrowserFile(val blob: Blob, val fileName: String) : UploadSource() {
+    override val displayName get() = fileName
+}
 
 /**
  * Sends [body] with one `XMLHttpRequest`, reporting `upload.onprogress` to [progress].

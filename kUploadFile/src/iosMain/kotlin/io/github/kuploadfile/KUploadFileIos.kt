@@ -8,6 +8,9 @@ import io.github.kuploadfile.internal.toByteArray
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import platform.Foundation.NSData
+import platform.Foundation.NSThread
+import platform.darwin.dispatch_async
+import platform.darwin.dispatch_get_main_queue
 
 /*
  * The library's API for Swift (SwiftUI / UIKit), in the kUploadFileKit framework:
@@ -72,8 +75,66 @@ object KUploadFileIos {
             configuration,
             options.headers,
             onProgress?.let { callback -> { progress: KUploadProgress -> callback(progress.toIos()) } },
+            options.id,
         ).toIos()
     }
+
+    /**
+     * Listens to every upload in the app, also the ones shared Kotlin code started (see
+     * [KUploadEvents]). [listener] is called on the main thread. Keep the returned registration and
+     * call `remove()` when the screen goes away.
+     *
+     * ```swift
+     * let registration = KUploadFileIos.shared.addListener { event in
+     *     switch event {
+     *     case let p as IosUploadEvent.Progress: self.percent[p.id] = Int(p.progress.percent)
+     *     case let f as IosUploadEvent.Finished: self.result[f.id] = f.result
+     *     default: break
+     *     }
+     * }
+     * ```
+     */
+    fun addListener(listener: (IosUploadEvent) -> Unit): KUploadListenerRegistration =
+        KUploadEvents.addListener { event ->
+            val iosEvent = event.toIos()
+            if (NSThread.isMainThread) listener(iosEvent)
+            else dispatch_async(dispatch_get_main_queue()) { listener(iosEvent) }
+        }
+}
+
+/** An event of [KUploadFileIos.addListener]; check it with `as?` / `is` in Swift. */
+sealed class IosUploadEvent {
+    abstract val id: String
+    abstract val fileName: String
+    abstract val url: String
+
+    class Started internal constructor(
+        override val id: String,
+        override val fileName: String,
+        override val url: String,
+    ) : IosUploadEvent()
+
+    class Progress internal constructor(
+        override val id: String,
+        override val fileName: String,
+        override val url: String,
+        val progress: IosUploadProgress,
+    ) : IosUploadEvent()
+
+    class Finished internal constructor(
+        override val id: String,
+        override val fileName: String,
+        override val url: String,
+        val result: IosUploadResult,
+    ) : IosUploadEvent()
+}
+
+private fun KUploadEvent.toIos(): IosUploadEvent = when (this) {
+    is KUploadEvent.Started -> IosUploadEvent.Started(id, fileName, url)
+    is KUploadEvent.Progress -> IosUploadEvent.Progress(id, fileName, url, progress.toIos())
+    is KUploadEvent.Succeeded ->
+        IosUploadEvent.Finished(id, fileName, url, IosUploadResult.Success(response.statusCode, response.body))
+    is KUploadEvent.Failed -> IosUploadEvent.Finished(id, fileName, url, error.toIos())
 }
 
 /**
@@ -85,8 +146,10 @@ object KUploadFileIos {
  * @property formFields extra form fields, for example `["userId": "42"]`.
  * @property headers extra request headers, for example `["Authorization": "Bearer …"]`.
  * @property mimeType the file's type; null guesses it from the file name.
+ * @property id identifies this upload in [KUploadFileIos.addListener] events; null generates one.
  */
 class IosUploadOptions {
+    var id: String? = null
     var method: String = "POST"
     var raw: Boolean = false
     var fieldName: String = "file"
@@ -140,11 +203,11 @@ private fun KUploadProgress.toIos() = IosUploadProgress(
 
 private fun Result<KUploadResponse>.toIos(): IosUploadResult = fold(
     onSuccess = { response -> IosUploadResult.Success(response.statusCode, response.body) },
-    onFailure = { error ->
-        when (error) {
-            is KUploadFileHttpException -> IosUploadResult.HttpError(error.statusCode, error.body)
-            is KUploadFileNoInternetException -> IosUploadResult.NoInternet()
-            else -> IosUploadResult.Failed(error.message ?: error.toString())
-        }
-    },
+    onFailure = { error -> error.toIos() },
 )
+
+private fun Throwable.toIos(): IosUploadResult = when (this) {
+    is KUploadFileHttpException -> IosUploadResult.HttpError(statusCode, body)
+    is KUploadFileNoInternetException -> IosUploadResult.NoInternet()
+    else -> IosUploadResult.Failed(message ?: toString())
+}
