@@ -19,7 +19,7 @@ final class UploadModel: ObservableObject {
         let options = IosUploadOptions()
         options.formFields = ["note": "sample"]
         run("Upload 2 MB", options) { [testSize, uploadURL] options, onProgress in
-            try await KUploadFileIos.shared.uploadData(
+            try await KUploadFile.shared.uploadData(
                 url: uploadURL, data: Data(count: testSize), fileName: "test.bin",
                 options: options, onProgress: onProgress)
         }
@@ -30,7 +30,7 @@ final class UploadModel: ObservableObject {
         options.method = "PUT"
         options.raw = true
         run("PUT 2 MB raw", options) { [testSize, uploadURL] options, onProgress in
-            try await KUploadFileIos.shared.uploadData(
+            try await KUploadFile.shared.uploadData(
                 url: uploadURL, data: Data(count: testSize), fileName: "raw.bin",
                 options: options, onProgress: onProgress)
         }
@@ -51,7 +51,7 @@ final class UploadModel: ObservableObject {
         }
         run("Upload \(url.lastPathComponent)", IosUploadOptions()) { [uploadURL] options, onProgress in
             defer { try? FileManager.default.removeItem(at: copy) }
-            return try await KUploadFileIos.shared.uploadFile(
+            return try await KUploadFile.shared.uploadFile(
                 url: uploadURL, path: copy.path, fileName: nil,
                 options: options, onProgress: onProgress)
         }
@@ -59,7 +59,7 @@ final class UploadModel: ObservableObject {
 
     func tryNotFound() {
         run("404 test", IosUploadOptions()) { [notFoundURL] options, onProgress in
-            try await KUploadFileIos.shared.uploadData(
+            try await KUploadFile.shared.uploadData(
                 url: notFoundURL, data: Data(count: 1024), fileName: "a.bin",
                 options: options, onProgress: onProgress)
         }
@@ -67,7 +67,7 @@ final class UploadModel: ObservableObject {
 
     func tryServerError() {
         run("500 test", IosUploadOptions()) { [serverErrorURL] options, onProgress in
-            try await KUploadFileIos.shared.uploadData(
+            try await KUploadFile.shared.uploadData(
                 url: serverErrorURL, data: Data(count: 1024), fileName: "a.bin",
                 options: options, onProgress: onProgress)
         }

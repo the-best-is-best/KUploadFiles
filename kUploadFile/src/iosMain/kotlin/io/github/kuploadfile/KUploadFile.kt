@@ -19,7 +19,7 @@ import platform.darwin.dispatch_get_main_queue
  *
  *   let options = IosUploadOptions()
  *   options.headers = ["Authorization": "Bearer …"]
- *   let result = try await KUploadFileIos.shared.uploadData(
+ *   let result = try await KUploadFile.shared.uploadData(
  *       url: url, data: data, fileName: "photo.jpg", options: options,
  *       onProgress: { progress in percent = Int(progress.percent) })
  *   if let success = result as? IosUploadResult.Success { print(success.body) }
@@ -29,7 +29,7 @@ import platform.darwin.dispatch_get_main_queue
  */
 
 /** Uploads from Swift; `suspend` functions are `async` in Swift. Call them from the main actor. */
-object KUploadFileIos {
+object KUploadFile {
     /**
      * Uploads [data] (Swift `Data`) as [fileName].
      *
@@ -85,7 +85,7 @@ object KUploadFileIos {
      * call `remove()` when the screen goes away.
      *
      * ```swift
-     * let registration = KUploadFileIos.shared.addListener { event in
+     * let registration = KUploadFile.shared.addListener { event in
      *     switch event {
      *     case let p as IosUploadEvent.Progress: self.percent[p.id] = Int(p.progress.percent)
      *     case let f as IosUploadEvent.Finished: self.result[f.id] = f.result
@@ -102,7 +102,7 @@ object KUploadFileIos {
         }
 }
 
-/** An event of [KUploadFileIos.addListener]; check it with `as?` / `is` in Swift. */
+/** An event of [KUploadFile.addListener]; check it with `as?` / `is` in Swift. */
 sealed class IosUploadEvent {
     abstract val id: String
     abstract val fileName: String
@@ -138,7 +138,7 @@ private fun KUploadEvent.toIos(): IosUploadEvent = when (this) {
 }
 
 /**
- * Options of [KUploadFileIos]. Create one with `IosUploadOptions()` and change only what you need.
+ * Options of [KUploadFile]. Create one with `IosUploadOptions()` and change only what you need.
  *
  * @property method `"POST"` (default) or `"PUT"`.
  * @property raw true sends the file as the whole body; by default it is a `multipart/form-data` form.
@@ -146,7 +146,7 @@ private fun KUploadEvent.toIos(): IosUploadEvent = when (this) {
  * @property formFields extra form fields, for example `["userId": "42"]`.
  * @property headers extra request headers, for example `["Authorization": "Bearer …"]`.
  * @property mimeType the file's type; null guesses it from the file name.
- * @property id identifies this upload in [KUploadFileIos.addListener] events; null generates one.
+ * @property id identifies this upload in [KUploadFile.addListener] events; null generates one.
  */
 class IosUploadOptions {
     var id: String? = null

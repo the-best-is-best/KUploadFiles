@@ -243,7 +243,7 @@ break the upload.
 **SwiftUI** (the listener is called on the main thread; `IosUploadOptions.id` sets the id):
 
 ```swift
-let registration = KUploadFileIos.shared.addListener { event in
+let registration = KUploadFile.shared.addListener { event in
     switch event {
     case let p as IosUploadEvent.Progress: self.percent[p.id] = Int(p.progress.percent)
     case let f as IosUploadEvent.Finished: self.result[f.id] = f.result   // an IosUploadResult
@@ -276,7 +276,7 @@ let options = IosUploadOptions()            // change only what you need
 options.headers = ["Authorization": "Bearer \(token)"]
 options.fieldName = "avatar"                // also: method ("POST"/"PUT"), raw, formFields, mimeType, id
 
-let result = try await KUploadFileIos.shared.uploadData(
+let result = try await KUploadFile.shared.uploadData(
     url: "https://your-server.com/api/avatar",
     data: imageData,                        // Swift Data
     fileName: "avatar.jpg",
