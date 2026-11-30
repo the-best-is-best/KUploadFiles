@@ -10,8 +10,8 @@ struct UploadView: View {
         NavigationStack {
             List {
                 Section("Upload") {
-                    Button("Upload 2 MB (form)", action: model.uploadForm)
-                    Button("PUT 2 MB (raw body)", action: model.uploadRaw)
+                    Button("Upload 900 KB (form)", action: model.uploadForm)
+                    Button("PUT 900 KB (raw body)", action: model.uploadRaw)
                     Button("Pick a file…") { pickingFile = true }
                 }
                 .disabled(model.running != nil)
@@ -19,8 +19,16 @@ struct UploadView: View {
                 Section("Errors") {
                     Button("Server answers 404", action: model.tryNotFound)
                     Button("Server answers 500", action: model.tryServerError)
+                    Button("No internet (unreachable host)", action: model.tryNoInternet)
                 }
                 .disabled(model.running != nil)
+
+                Section("Global listener") {
+                    Button("Upload started elsewhere (no onProgress)", action: model.uploadElsewhere)
+                    Text(model.lastEvent.isEmpty ? "No events yet" : model.lastEvent)
+                        .font(.footnote.monospaced())
+                        .foregroundStyle(.secondary)
+                }
 
                 if model.running != nil || !model.message.isEmpty {
                     Section("Status") {
